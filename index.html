@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harvard 引用生成器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:#f5f0e8;color:#2c2c2c;
+  padding:24px;max-width:720px;margin:0 auto;
+}
+h1{font-size:1.5em;margin-bottom:4px}
+.sub{color:#888;font-size:.9em;margin-bottom:20px}
+.sub a{color:#cc785c}
+.row{display:flex;gap:8px;margin-bottom:16px}
+input[type=text]{
+  flex:1;padding:10px 14px;border:2px solid #d4cfc6;border-radius:8px;
+  font-size:1em;background:#fff;outline:none;
+}
+input[type=text]:focus{border-color:#cc785c}
+.btn{
+  padding:10px 20px;background:#cc785c;color:#fff;border:none;
+  border-radius:8px;font-size:1em;cursor:pointer;
+}
+.btn:hover{background:#b5674e}
+.btn:active{transform:scale(.97)}
+.box{
+  background:#fff;border:2px solid #d4cfc6;border-radius:8px;
+  padding:16px;margin-top:16px;display:none;
+}
+.fields{
+  display:grid;grid-template-columns:80px 1fr;gap:6px 8px;
+  margin-bottom:14px;align-items:center;
+}
+.fields label{font-size:.82em;color:#666;text-align:right;padding-right:4px}
+.fields input,.fields select{
+  padding:5px 8px;border:1px solid #d4cfc6;border-radius:6px;
+  font-size:.88em;background:#faf8f4;
+}
+.fields input:focus,.fields select:focus{border-color:#cc785c;outline:none}
+.cite{
+  font-size:.95em;line-height:1.65;padding:12px 14px;
+  background:#faf8f4;border-radius:6px;margin-bottom:10px;
+  word-break:break-word;
+}
+.cite i{font-style:italic}
+.sm{
+  padding:6px 14px;background:#e8e3da;color:#2c2c2c;border:none;
+  border-radius:6px;cursor:pointer;font-size:.88em;
+}
+.sm:hover{background:#d4cfc6}
+.sm.ok{background:#cc785c;color:#fff}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.msg{margin-top:12px;font-size:.9em}
+.msg.err{color:#c0392b}
+.msg.load{color:#888}
+.hist{margin-top:28px;display:none}
+.hist h2{font-size:1.1em;margin-bottom:8px}
+.hi{
+  background:#fff;border:1px solid #e8e3da;border-radius:6px;
+  padding:10px 12px;margin-bottom:5px;font-size:.88em;line-height:1.5;
+  display:flex;gap:8px;align-items:flex-start;
+}
+.hi .t{flex:1;word-break:break-word}
+.hi .a{display:flex;gap:4px;flex-shrink:0}
+.hi .sm{padding:3px 8px;font-size:.8em}
+.hi .del:hover{background:#e74c3c;color:#fff}
+#allBtn{
+  margin-top:10px;padding:8px 20px;background:#cc785c;color:#fff;
+  border:none;border-radius:8px;cursor:pointer;font-size:.88em;display:none;
+}
+#allBtn:hover{background:#b5674e}
+</style>
+</head>
+<body>
+
+<h1>📚 Harvard 引用生成器</h1>
+<p class="sub">貼上網址或 DOI → Harvard 格式引用 · 免費開源 · <a href="https://github.com/lijianguo667/harvard-cite" target="_blank">GitHub</a></p>
+<p style="background:#fff3cd;color:#856404;padding:8px 12px;border-radius:6px;font-size:.82em;margin-bottom:16px">⚠️ 測試中 — 自動抓取的資料可能不完整或有誤，請自己核對後再用。本工具不保證引用格式 100% 正確。</p>
+
+<div class="row">
+  <input type="text" id="inp" placeholder="https://example.com 或 10.1234/xxxx"
+         onkeydown="if(event.key==='Enter')go()">
+  <button class="btn" onclick="go()">生成</button>
+</div>
+<div id="msg"></div>
+
+<div class="box" id="box">
+  <div class="fields" id="fld"></div>
+  <div style="text-align:right;margin-bottom:10px">
+    <button class="sm ok" onclick="render()">更新引用</button>
+  </div>
+  <div class="cite" id="cite"></div>
+  <div class="acts">
+    <button class="sm" id="cpBtn" onclick="cp()">複製</button>
+    <button class="sm" onclick="add()">加入列表 ↓</button>
+  </div>
+</div>
+
+<div class="hist" id="hist">
+  <h2>Reference List</h2>
+  <div id="list"></div>
+  <button id="allBtn" onclick="cpAll()">複製全部（按字母排序）</button>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let cites=[];
+
+function isDOI(s){return /^10\.\d{4,}/.test(s)||/doi\.org\/10\.\d{4,}/.test(s)}
+function getDOI(s){const m=s.match(/(10\.\d{4,}\/[^\s,;)}\]]+)/);return m?m[1].replace(/[.]+$/,''):s}
+function today(){
+  const d=new Date(),m=['January','February','March','April','May','June',
+    'July','August','September','October','November','December'];
+  return d.getDate()+' '+m[d.getMonth()]+' '+d.getFullYear();
+}
+function esc(s){return String(s||'').replace(/"/g,'&quot;')}
+function strip(html){const d=document.createElement('div');d.innerHTML=html;return d.textContent}
+function fmtAuthors(s){
+  const parts=s.split(/ and /i).map(a=>a.trim()).filter(Boolean);
+  if(parts.length<=1)return s;
+  if(parts.length===2)return parts[0]+' and '+parts[1];
+  return parts.slice(0,-1).join(', ')+' and '+parts[parts.length-1];
+}
+
+/* ---------- fetch ---------- */
+async function go(){
+  const raw=$('inp').value.trim();
+  if(!raw)return;
+  $('box').style.display='none';
+  $('msg').innerHTML='<div class="msg load">正在抓取⋯⋯</div>';
+  try{
+    const meta=isDOI(raw)?await fromCR(getDOI(raw)):await fromCitoid(raw);
+    if(!meta)throw new Error('抓不到資料');
+    show(meta);render();
+    $('box').style.display='block';
+    $('msg').innerHTML='';
+  }catch(e){
+    $('msg').innerHTML=`<div class="msg err">❌ ${e.message||'抓取失敗'}</div>`;
+  }
+}
+
+async function fromCR(doi){
+  const r=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi));
+  if(!r.ok)throw new Error('DOI 找不到');
+  const d=(await r.json()).message;
+  return{
+    type:d.type==='book'||d.type==='monograph'?'book':'article',
+    authors:fmtAuthCR(d.author||[]),
+    title:d.title?d.title[0]:'',
+    container:d['container-title']?d['container-title'][0]:'',
+    year:d.issued&&d.issued['date-parts']?String(d.issued['date-parts'][0][0]):'',
+    vol:d.volume||'',issue:d.issue||'',pages:d.page||'',
+    doi,url:'https://doi.org/'+doi,
+    publisher:d.publisher||'',accessed:today()
+  };
+}
+
+function fmtAuthCR(arr){
+  return arr.map(a=>{
+    const f=a.family||'';
+    const g=a.given||'';
+    const ini=g.split(/[\s.-]+/).filter(Boolean).map(w=>w[0]+'.').join('');
+    return f+(ini?', '+ini:'');
+  });
+}
+
+async function fromCitoid(url){
+  const r=await fetch('https://en.wikipedia.org/api/rest_v1/data/citation/zotero/'+encodeURIComponent(url));
+  if(!r.ok)throw new Error('網址抓取失敗');
+  const arr=await r.json();
+  if(!arr.length)throw new Error('沒有引用資料');
+  const d=arr[0];
+  const auths=[];
+  if(d.creators){
+    for(const c of d.creators){
+      if(c.lastName){
+        const ini=c.firstName?c.firstName.split(/[\s.-]+/).filter(Boolean).map(w=>w[0]+'.').join(''):'';
+        auths.push(c.lastName+(ini?', '+ini:''));
+      }else if(c.name){
+        auths.push(c.name);
+      }
+    }
+  }
+  let yr='';
+  if(d.date){const m=String(d.date).match(/\d{4}/);if(m)yr=m[0]}
+  const tp=d.itemType;
+  return{
+    type:tp==='journalArticle'?'article':tp==='book'||tp==='bookSection'?'book':'web',
+    authors:auths,
+    title:d.title||'',
+    container:d.publicationTitle||d.websiteTitle||'',
+    year:yr,
+    vol:d.volume||'',issue:d.issue||'',pages:d.pages||'',
+    doi:d.DOI||'',url:d.url||url,
+    publisher:d.publisher||'',accessed:today()
+  };
+}
+
+/* ---------- fields ---------- */
+function show(m){
+  const tOpt=v=>`<option value="article"${v==='article'?' selected':''}>期刊文章</option>`+
+    `<option value="web"${v==='web'?' selected':''}>網頁</option>`+
+    `<option value="book"${v==='book'?' selected':''}>書</option>`;
+  const vi=m.vol?(m.issue?m.vol+'('+m.issue+')':m.vol):'';
+  $('fld').innerHTML=
+    `<label>類型</label><select id="f_tp" onchange="render()">${tOpt(m.type)}</select>`+
+    `<label>作者</label><input id="f_au" value="${esc(m.authors.join(' and '))}">`+
+    `<label>年份</label><input id="f_yr" value="${esc(m.year)}">`+
+    `<label>標題</label><input id="f_ti" value="${esc(m.title)}">`+
+    `<label>期刊/網站</label><input id="f_ct" value="${esc(m.container)}">`+
+    `<label>卷(期)</label><input id="f_vi" value="${esc(vi)}">`+
+    `<label>頁碼</label><input id="f_pg" value="${esc(m.pages)}">`+
+    `<label>DOI</label><input id="f_doi" value="${esc(m.doi)}">`+
+    `<label>網址</label><input id="f_url" value="${esc(m.url)}">`+
+    `<label>存取日期</label><input id="f_acc" value="${esc(m.accessed)}">`;
+}
+
+/* ---------- format ---------- */
+function render(){
+  const tp=$('f_tp').value;
+  const auRaw=$('f_au').value.trim()||'Unknown';
+  const yr=$('f_yr').value.trim();
+  const ti=$('f_ti').value.trim();
+  const ct=$('f_ct').value.trim();
+  const vi=$('f_vi').value.trim();
+  const pg=$('f_pg').value.trim();
+  const doi=$('f_doi').value.trim();
+  const url=$('f_url').value.trim();
+  const acc=$('f_acc').value.trim();
+  const au=fmtAuthors(auRaw);
+  const yp=yr?` (${yr})`:' (no date)';
+  let c='';
+  if(tp==='article'){
+    c=au+yp+` '${ti}'`;
+    if(ct)c+=`, <i>${ct}</i>`;
+    if(vi)c+=`, ${vi}`;
+    if(pg)c+=`, pp. ${pg}`;
+    c+='.';
+    if(doi)c+=` Available at: https://doi.org/${doi}.`;
+    else if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
+  }else if(tp==='book'){
+    c=au+yp+` <i>${ti}</i>.`;
+    if(ct)c+=` ${ct}.`;
+    if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
+  }else{
+    c=au+yp+` <i>${ti}</i>.`;
+    if(ct)c+=` ${ct}.`;
+    if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
+  }
+  $('cite').innerHTML=c;
+}
+
+/* ---------- copy / list ---------- */
+function richCopy(html,plain){
+  return navigator.clipboard.write([new ClipboardItem({
+    'text/html':new Blob([html],{type:'text/html'}),
+    'text/plain':new Blob([plain],{type:'text/plain'})
+  })]);
+}
+function cp(){
+  richCopy($('cite').innerHTML,strip($('cite').innerHTML)).then(()=>{
+    $('cpBtn').textContent='已複製 ✓';$('cpBtn').classList.add('ok');
+    setTimeout(()=>{$('cpBtn').textContent='複製';$('cpBtn').classList.remove('ok')},1200);
+  });
+}
+
+function add(){
+  cites.push({html:$('cite').innerHTML,text:strip($('cite').innerHTML)});
+  drawHist();
+  $('box').style.display='none';
+  $('inp').value='';$('inp').focus();
+}
+
+function drawHist(){
+  if(!cites.length){$('hist').style.display='none';return}
+  $('hist').style.display='block';$('allBtn').style.display='inline-block';
+  $('list').innerHTML=cites.map((c,i)=>
+    `<div class="hi"><div class="t">${c.html}</div><div class="a">`+
+    `<button class="sm" onclick="richCopy(cites[${i}].html,cites[${i}].text)">複製</button>`+
+    `<button class="sm del" onclick="cites.splice(${i},1);drawHist()">✕</button></div></div>`
+  ).join('');
+}
+
+function cpAll(){
+  const s=[...cites].sort((a,b)=>a.text.localeCompare(b.text,'en'));
+  const html=s.map(c=>c.html).join('<br><br>');
+  const plain=s.map(c=>c.text).join('\n\n');
+  richCopy(html,plain).then(()=>{
+    $('allBtn').textContent='已複製 ✓';
+    setTimeout(()=>{$('allBtn').textContent='複製全部（按字母排序）'},1200);
+  });
+}
+</script>
+</body>
+</html>
