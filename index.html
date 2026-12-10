@@ -216,8 +216,19 @@ function clearList(){
   cites=[];save();drawHist();
 }
 
-function isDOI(s){return /^10\.\d{4,}/.test(s)||/doi\.org\/10\.\d{4,}/.test(s)}
-function getDOI(s){const m=s.match(/(10\.\d{4,}\/[^\s,;)}\]]+)/);return m?m[1].replace(/[.]+$/,''):s}
+function isDOI(s){return /^(doi:\s*)?10\.\d{4,}/i.test(s)||/doi\.org\/10\.\d{4,}/i.test(s)}
+function getDOI(s){
+  try{s=decodeURIComponent(s)}catch(e){}
+  const m=s.match(/10\.\d{4,}\/\S+/);
+  if(!m)return s;
+  let d=m[0].replace(/[.,;]+$/,'');
+  const n=(c,str)=>str.split(c).length-1;
+  while(/[)\]]$/.test(d)){
+    const [o,c]=d.endsWith(')')?['(',')']:['[',']'];
+    if(n(c,d)>n(o,d))d=d.slice(0,-1).replace(/[.,;]+$/,'');else break;
+  }
+  return d;
+}
 function today(){
   const d=new Date(),m=['January','February','March','April','May','June',
     'July','August','September','October','November','December'];
