@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Harvard 引用生成器</title>
+<title>Harvard Citation Generator</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{
@@ -83,48 +83,124 @@ input[type=text]:focus{border-color:#cc785c}
   border:none;border-radius:8px;cursor:pointer;font-size:.88em;display:none;
 }
 #allBtn:hover{background:#b5674e}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.top h1{margin:0}
+#lang{
+  padding:5px 8px;border:1px solid #d4cfc6;border-radius:6px;
+  background:#fff;font-size:.85em;color:#2c2c2c;cursor:pointer;
+}
 </style>
 </head>
 <body>
 
-<h1>📚 Harvard 引用生成器</h1>
-<p class="sub">貼上網址或 DOI → Harvard 格式引用 · 免費開源 · <a href="https://github.com/lijianguo667/harvard-cite" target="_blank">GitHub</a></p>
-<p style="background:#fff3cd;color:#856404;padding:8px 12px;border-radius:6px;font-size:.82em;margin-bottom:16px">⚠️ 測試中 — 自動抓取的資料可能不完整或有誤，請自己核對後再用。本工具不保證引用格式 100% 正確。</p>
+<div class="top">
+  <h1>📚 <span data-t="title"></span></h1>
+  <select id="lang" onchange="setLang(this.value)" aria-label="Language">
+    <option value="en">English</option>
+    <option value="zh-Hans">简体中文</option>
+    <option value="zh-Hant">繁體中文</option>
+  </select>
+</div>
+<p class="sub"><span data-t="sub"></span> · <a href="https://github.com/lijianguo667/harvard-cite" target="_blank">GitHub</a></p>
+<p data-t="warn" style="background:#fff3cd;color:#856404;padding:8px 12px;border-radius:6px;font-size:.82em;margin-bottom:16px"></p>
 
 <div class="row">
   <div class="inwrap">
-    <input type="text" id="inp" placeholder="https://example.com 或 10.1234/xxxx"
+    <input type="text" id="inp" data-tp="ph"
            onkeydown="if(event.key==='Enter')go()" oninput="syncClr()">
-    <button id="clr" onclick="clearInp()" title="清除">✕</button>
+    <button id="clr" onclick="clearInp()" data-tt="clr">✕</button>
   </div>
-  <button class="btn" onclick="go()">生成</button>
+  <button class="btn" onclick="go()" data-t="gen"></button>
 </div>
 <div id="msg"></div>
 
 <div class="box" id="box">
   <div class="fields" id="fld"></div>
   <div style="text-align:right;margin-bottom:10px">
-    <button class="sm ok" onclick="render()">更新引用</button>
+    <button class="sm ok" onclick="render()" data-t="update"></button>
   </div>
   <div class="cite" id="cite"></div>
   <div class="acts">
-    <button class="sm" id="cpBtn" onclick="cp()">複製</button>
-    <button class="sm" onclick="add()">加入列表 ↓</button>
+    <button class="sm" id="cpBtn" onclick="cp()" data-t="copy"></button>
+    <button class="sm" onclick="add()" data-t="add"></button>
   </div>
 </div>
 
 <div class="hist" id="hist">
-  <h2>Reference List</h2>
+  <h2 data-t="refList"></h2>
   <div id="list"></div>
   <div class="histbar">
-    <button id="allBtn" onclick="cpAll()">複製全部（按字母排序）</button>
-    <button id="clrAll" onclick="clearList()">清空列表</button>
+    <button id="allBtn" onclick="cpAll()" data-t="copyAll"></button>
+    <button id="clrAll" onclick="clearList()" data-t="clearList"></button>
   </div>
-  <p style="color:#999;font-size:.78em;margin-top:6px">列表只存在這個瀏覽器裡，關掉再開還在；換手機、換瀏覽器就看不到。</p>
+  <p data-t="note" style="color:#999;font-size:.78em;margin-top:6px"></p>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
+const T={
+  en:{
+    title:'Harvard Citation Generator',
+    sub:'Paste a URL or DOI → Harvard reference · Free & open source',
+    warn:'⚠️ Beta — auto-filled details may be incomplete or wrong. Please check them before use. Formatting is not guaranteed to be 100% correct.',
+    ph:'https://example.com or 10.1234/xxxx',gen:'Generate',clr:'Clear',
+    type:'Type',article:'Journal article',web:'Web page',book:'Book',
+    author:'Author(s)',year:'Year',ttl:'Title',container:'Journal / Site',vi:'Vol. (Issue)',
+    pages:'Pages',place:'Place',pub:'Publisher',doi:'DOI',url:'URL',acc:'Accessed',
+    update:'Update',copy:'Copy',copied:'Copied ✓',add:'Add to list ↓',
+    refList:'Reference List',copyAll:'Copy all (A–Z)',clearList:'Clear list',
+    note:'The list is saved in this browser only. It stays after you close the page, but won\'t show on other devices or browsers.',
+    confirm:'Clear the whole list? This can\'t be undone.',
+    loading:'Fetching…',errNone:'No data found',errFail:'Couldn\'t fetch',
+    errDoi:'DOI not found',errUrl:'Couldn\'t fetch this URL',errEmpty:'No citation data for this page'
+  },
+  'zh-Hans':{
+    title:'Harvard 引用生成器',
+    sub:'粘贴网址或 DOI → Harvard 格式引用 · 免费开源',
+    warn:'⚠️ 测试中 — 自动抓取的资料可能不完整或有误，请自己核对后再用。本工具不保证引用格式 100% 正确。',
+    ph:'https://example.com 或 10.1234/xxxx',gen:'生成',clr:'清除',
+    type:'类型',article:'期刊文章',web:'网页',book:'书',
+    author:'作者',year:'年份',ttl:'标题',container:'期刊/网站',vi:'卷(期)',
+    pages:'页码',place:'出版地',pub:'出版社',doi:'DOI',url:'网址',acc:'访问日期',
+    update:'更新引用',copy:'复制',copied:'已复制 ✓',add:'加入列表 ↓',
+    refList:'引用列表',copyAll:'复制全部（按字母排序）',clearList:'清空列表',
+    note:'列表只存在这个浏览器里，关掉再开还在；换手机、换浏览器就看不到。',
+    confirm:'确定清空整个列表？清掉就找不回来了。',
+    loading:'正在抓取……',errNone:'抓不到资料',errFail:'抓取失败',
+    errDoi:'DOI 找不到',errUrl:'网址抓取失败',errEmpty:'没有引用资料'
+  },
+  'zh-Hant':{
+    title:'Harvard 引用生成器',
+    sub:'貼上網址或 DOI → Harvard 格式引用 · 免費開源',
+    warn:'⚠️ 測試中 — 自動抓取的資料可能不完整或有誤，請自己核對後再用。本工具不保證引用格式 100% 正確。',
+    ph:'https://example.com 或 10.1234/xxxx',gen:'生成',clr:'清除',
+    type:'類型',article:'期刊文章',web:'網頁',book:'書',
+    author:'作者',year:'年份',ttl:'標題',container:'期刊/網站',vi:'卷(期)',
+    pages:'頁碼',place:'出版地',pub:'出版社',doi:'DOI',url:'網址',acc:'存取日期',
+    update:'更新引用',copy:'複製',copied:'已複製 ✓',add:'加入列表 ↓',
+    refList:'引用列表',copyAll:'複製全部（按字母排序）',clearList:'清空列表',
+    note:'列表只存在這個瀏覽器裡，關掉再開還在；換手機、換瀏覽器就看不到。',
+    confirm:'確定清空整個列表？清掉就找不回來了。',
+    loading:'正在抓取⋯⋯',errNone:'抓不到資料',errFail:'抓取失敗',
+    errDoi:'DOI 找不到',errUrl:'網址抓取失敗',errEmpty:'沒有引用資料'
+  }
+};
+const LKEY='harvard-cite-lang';
+let lang='en';
+try{const s=localStorage.getItem(LKEY);if(T[s])lang=s}catch(e){}
+const t=k=>T[lang][k];
+function applyLang(){
+  document.documentElement.lang=lang;
+  document.title=t('title');
+  $('lang').value=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=t(e.dataset.tp));
+  document.querySelectorAll('[data-tt]').forEach(e=>e.title=t(e.dataset.tt));
+}
+function setLang(l){
+  lang=l;try{localStorage.setItem(LKEY,l)}catch(e){}
+  applyLang();
+}
 const KEY='harvard-cite-list';
 let cites=[];
 try{cites=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
@@ -136,7 +212,7 @@ function clearInp(){
   $('inp').focus();
 }
 function clearList(){
-  if(!confirm('確定清空整個列表？清掉就找不回來了。'))return;
+  if(!confirm(t('confirm')))return;
   cites=[];save();drawHist();
 }
 
@@ -163,21 +239,22 @@ async function go(){
   const raw=$('inp').value.trim();
   if(!raw)return;
   $('box').style.display='none';
-  $('msg').innerHTML='<div class="msg load">正在抓取⋯⋯</div>';
+  $('msg').innerHTML=`<div class="msg load">${t('loading')}</div>`;
   try{
     const meta=isDOI(raw)?await fromCR(getDOI(raw)):await fromCitoid(raw);
-    if(!meta)throw new Error('抓不到資料');
+    if(!meta)throw new Error(t('errNone'));
     show(meta);render();
     $('box').style.display='block';
     $('msg').innerHTML='';
   }catch(e){
-    $('msg').innerHTML=`<div class="msg err">❌ ${e.message||'抓取失敗'}</div>`;
+    const m=T[lang][e.message]||t('errFail');
+    $('msg').innerHTML=`<div class="msg err">❌ ${m}</div>`;
   }
 }
 
 async function fromCR(doi){
   const r=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi));
-  if(!r.ok)throw new Error('DOI 找不到');
+  if(!r.ok)throw new Error('errDoi');
   const d=(await r.json()).message;
   return{
     type:d.type==='book'||d.type==='monograph'?'book':'article',
@@ -202,9 +279,9 @@ function fmtAuthCR(arr){
 
 async function fromCitoid(url){
   const r=await fetch('https://en.wikipedia.org/api/rest_v1/data/citation/zotero/'+encodeURIComponent(url));
-  if(!r.ok)throw new Error('網址抓取失敗');
+  if(!r.ok)throw new Error('errUrl');
   const arr=await r.json();
-  if(!arr.length)throw new Error('沒有引用資料');
+  if(!arr.length)throw new Error('errEmpty');
   const d=arr[0];
   const auths=[];
   if(d.creators){
@@ -246,23 +323,22 @@ async function fromCitoid(url){
 
 /* ---------- fields ---------- */
 function show(m){
-  const tOpt=v=>`<option value="article"${v==='article'?' selected':''}>期刊文章</option>`+
-    `<option value="web"${v==='web'?' selected':''}>網頁</option>`+
-    `<option value="book"${v==='book'?' selected':''}>書</option>`;
+  const opt=(k,v)=>`<option value="${k}"${v===k?' selected':''} data-t="${k}">${t(k)}</option>`;
+  const lab=k=>`<label data-t="${k}">${t(k)}</label>`;
   const vi=m.vol?(m.issue?m.vol+'('+m.issue+')':m.vol):'';
   $('fld').innerHTML=
-    `<label>類型</label><select id="f_tp" onchange="render()">${tOpt(m.type)}</select>`+
-    `<label>作者</label><input id="f_au" value="${esc(m.authors.join(' and '))}">`+
-    `<label>年份</label><input id="f_yr" value="${esc(m.year)}">`+
-    `<label>標題</label><input id="f_ti" value="${esc(m.title)}">`+
-    `<label>期刊/網站</label><input id="f_ct" value="${esc(m.container)}">`+
-    `<label>卷(期)</label><input id="f_vi" value="${esc(vi)}">`+
-    `<label>頁碼</label><input id="f_pg" value="${esc(m.pages)}">`+
-    `<label>出版地</label><input id="f_pl" value="${esc(m.place)}">`+
-    `<label>出版社</label><input id="f_pub" value="${esc(m.publisher)}">`+
-    `<label>DOI</label><input id="f_doi" value="${esc(m.doi)}">`+
-    `<label>網址</label><input id="f_url" value="${esc(m.url)}">`+
-    `<label>存取日期</label><input id="f_acc" value="${esc(m.accessed)}">`;
+    lab('type')+`<select id="f_tp" onchange="render()">${opt('article',m.type)+opt('web',m.type)+opt('book',m.type)}</select>`+
+    lab('author')+`<input id="f_au" value="${esc(m.authors.join(' and '))}">`+
+    lab('year')+`<input id="f_yr" value="${esc(m.year)}">`+
+    lab('ttl')+`<input id="f_ti" value="${esc(m.title)}">`+
+    lab('container')+`<input id="f_ct" value="${esc(m.container)}">`+
+    lab('vi')+`<input id="f_vi" value="${esc(vi)}">`+
+    lab('pages')+`<input id="f_pg" value="${esc(m.pages)}">`+
+    lab('place')+`<input id="f_pl" value="${esc(m.place)}">`+
+    lab('pub')+`<input id="f_pub" value="${esc(m.publisher)}">`+
+    lab('doi')+`<input id="f_doi" value="${esc(m.doi)}">`+
+    lab('url')+`<input id="f_url" value="${esc(m.url)}">`+
+    lab('acc')+`<input id="f_acc" value="${esc(m.accessed)}">`;
 }
 
 /* ---------- format ---------- */
@@ -313,8 +389,8 @@ function richCopy(html,plain){
 }
 function cp(){
   richCopy($('cite').innerHTML,strip($('cite').innerHTML)).then(()=>{
-    $('cpBtn').textContent='已複製 ✓';$('cpBtn').classList.add('ok');
-    setTimeout(()=>{$('cpBtn').textContent='複製';$('cpBtn').classList.remove('ok')},1200);
+    $('cpBtn').textContent=t('copied');$('cpBtn').classList.add('ok');
+    setTimeout(()=>{$('cpBtn').textContent=t('copy');$('cpBtn').classList.remove('ok')},1200);
   });
 }
 
@@ -329,7 +405,7 @@ function drawHist(){
   $('hist').style.display='block';$('allBtn').style.display='inline-block';
   $('list').innerHTML=cites.map((c,i)=>
     `<div class="hi"><div class="t">${c.html}</div><div class="a">`+
-    `<button class="sm" onclick="richCopy(cites[${i}].html,cites[${i}].text)">複製</button>`+
+    `<button class="sm" onclick="richCopy(cites[${i}].html,cites[${i}].text)" data-t="copy">${t('copy')}</button>`+
     `<button class="sm del" onclick="cites.splice(${i},1);save();drawHist()">✕</button></div></div>`
   ).join('');
 }
@@ -339,11 +415,12 @@ function cpAll(){
   const html=s.map(c=>c.html).join('<br><br>');
   const plain=s.map(c=>c.text).join('\n\n');
   richCopy(html,plain).then(()=>{
-    $('allBtn').textContent='已複製 ✓';
-    setTimeout(()=>{$('allBtn').textContent='複製全部（按字母排序）'},1200);
+    $('allBtn').textContent=t('copied');
+    setTimeout(()=>{$('allBtn').textContent=t('copyAll')},1200);
   });
 }
 
+applyLang();
 drawHist();
 </script>
 </body>
