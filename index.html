@@ -118,6 +118,8 @@ function today(){
 }
 function esc(s){return String(s||'').replace(/"/g,'&quot;')}
 function strip(html){const d=document.createElement('div');d.innerHTML=html;return d.textContent}
+function isDomain(s){return /^[\w-]+(\.[\w-]+)+$/.test(String(s).trim())}
+function dot(s){s=s.trim();return /[.?!]$/.test(s)?s:s+'.'}
 function fmtAuthors(s){
   const parts=s.split(/ and /i).map(a=>a.trim()).filter(Boolean);
   if(parts.length<=1)return s;
@@ -154,7 +156,7 @@ async function fromCR(doi){
     year:d.issued&&d.issued['date-parts']?String(d.issued['date-parts'][0][0]):'',
     vol:d.volume||'',issue:d.issue||'',pages:d.page||'',
     doi,url:'https://doi.org/'+doi,
-    publisher:d.publisher||'',accessed:today()
+    publisher:d.publisher||'',place:d['publisher-location']||'',accessed:today()
   };
 }
 
@@ -187,11 +189,23 @@ async function fromCitoid(url){
   let yr='';
   if(d.date){const m=String(d.date).match(/\d{4}/);if(m)yr=m[0]}
   const tp=d.itemType;
+  let title=d.title||'';
+  let site=d.publicationTitle||d.websiteTitle||'';
+  if(isDomain(site))site='';
+  const sp=title.split(/\s+[|–—]\s+|\s+-\s+/);
+  if(sp.length>1){
+    const last=sp.pop().trim();
+    if(!site)site=last;
+    if(last===site)title=sp.join(' - ').trim();
+    else sp.push(last);
+  }
+  if(!auths.length&&tp!=='journalArticle'&&site)auths.push(site);
   return{
     type:tp==='journalArticle'?'article':tp==='book'||tp==='bookSection'?'book':'web',
     authors:auths,
-    title:d.title||'',
-    container:d.publicationTitle||d.websiteTitle||'',
+    title,
+    container:site,
+    place:d.place||'',
     year:yr,
     vol:d.volume||'',issue:d.issue||'',pages:d.pages||'',
     doi:d.DOI||'',url:d.url||url,
@@ -213,6 +227,8 @@ function show(m){
     `<label>期刊/網站</label><input id="f_ct" value="${esc(m.container)}">`+
     `<label>卷(期)</label><input id="f_vi" value="${esc(vi)}">`+
     `<label>頁碼</label><input id="f_pg" value="${esc(m.pages)}">`+
+    `<label>出版地</label><input id="f_pl" value="${esc(m.place)}">`+
+    `<label>出版社</label><input id="f_pub" value="${esc(m.publisher)}">`+
     `<label>DOI</label><input id="f_doi" value="${esc(m.doi)}">`+
     `<label>網址</label><input id="f_url" value="${esc(m.url)}">`+
     `<label>存取日期</label><input id="f_acc" value="${esc(m.accessed)}">`;
@@ -221,7 +237,9 @@ function show(m){
 /* ---------- format ---------- */
 function render(){
   const tp=$('f_tp').value;
-  const auRaw=$('f_au').value.trim()||'Unknown';
+  const auRaw=$('f_au').value.trim();
+  const pl=$('f_pl').value.trim();
+  const pub=$('f_pub').value.trim();
   const yr=$('f_yr').value.trim();
   const ti=$('f_ti').value.trim();
   const ct=$('f_ct').value.trim();
@@ -231,24 +249,26 @@ function render(){
   const url=$('f_url').value.trim();
   const acc=$('f_acc').value.trim();
   const au=fmtAuthors(auRaw);
-  const yp=yr?` (${yr})`:' (no date)';
+  const yp=yr?`(${yr})`:'(no date)';
+  const avail=doi?` Available at: https://doi.org/${doi}.`
+    :url?` Available at: ${url} (Accessed: ${acc}).`:'';
   let c='';
   if(tp==='article'){
-    c=au+yp+` '${ti}'`;
+    c=(au?au+' '+yp:`'${ti}' ${yp}`)+(au?` '${ti}'`:'');
     if(ct)c+=`, <i>${ct}</i>`;
     if(vi)c+=`, ${vi}`;
     if(pg)c+=`, pp. ${pg}`;
-    c+='.';
-    if(doi)c+=` Available at: https://doi.org/${doi}.`;
-    else if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
-  }else if(tp==='book'){
-    c=au+yp+` <i>${ti}</i>.`;
-    if(ct)c+=` ${ct}.`;
-    if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
+    c+='.'+avail;
   }else{
-    c=au+yp+` <i>${ti}</i>.`;
-    if(ct)c+=` ${ct}.`;
-    if(url)c+=` Available at: ${url} (Accessed: ${acc}).`;
+    const t=`<i>${dot(ti)}</i>`;
+    c=au?`${au} ${yp} ${t}`:`${t.replace(/\.<\/i>$/,'</i>')} ${yp}.`;
+    if(tp==='book'){
+      if(pl&&pub)c+=` ${pl}: ${dot(pub)}`;
+      else if(pub)c+=` ${dot(pub)}`;
+    }else if(ct&&ct!==auRaw&&!isDomain(ct)){
+      c+=` ${dot(ct)}`;
+    }
+    c+=avail;
   }
   $('cite').innerHTML=c;
 }
