@@ -20,6 +20,17 @@ input[type=text]{
   font-size:1em;background:#fff;outline:none;
 }
 input[type=text]:focus{border-color:#cc785c}
+.inwrap{flex:1;position:relative;display:flex}
+.inwrap input{padding-right:40px}
+#clr{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:28px;height:28px;border:none;border-radius:50%;
+  background:#e8e3da;color:#666;font-size:.9em;cursor:pointer;display:none;
+}
+#clr:hover{background:#d4cfc6}
+.histbar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+#clrAll{background:none;border:none;color:#999;font-size:.82em;cursor:pointer;text-decoration:underline}
+#clrAll:hover{color:#c0392b}
 .btn{
   padding:10px 20px;background:#cc785c;color:#fff;border:none;
   border-radius:8px;font-size:1em;cursor:pointer;
@@ -81,8 +92,11 @@ input[type=text]:focus{border-color:#cc785c}
 <p style="background:#fff3cd;color:#856404;padding:8px 12px;border-radius:6px;font-size:.82em;margin-bottom:16px">⚠️ 測試中 — 自動抓取的資料可能不完整或有誤，請自己核對後再用。本工具不保證引用格式 100% 正確。</p>
 
 <div class="row">
-  <input type="text" id="inp" placeholder="https://example.com 或 10.1234/xxxx"
-         onkeydown="if(event.key==='Enter')go()">
+  <div class="inwrap">
+    <input type="text" id="inp" placeholder="https://example.com 或 10.1234/xxxx"
+           onkeydown="if(event.key==='Enter')go()" oninput="syncClr()">
+    <button id="clr" onclick="clearInp()" title="清除">✕</button>
+  </div>
   <button class="btn" onclick="go()">生成</button>
 </div>
 <div id="msg"></div>
@@ -102,12 +116,29 @@ input[type=text]:focus{border-color:#cc785c}
 <div class="hist" id="hist">
   <h2>Reference List</h2>
   <div id="list"></div>
-  <button id="allBtn" onclick="cpAll()">複製全部（按字母排序）</button>
+  <div class="histbar">
+    <button id="allBtn" onclick="cpAll()">複製全部（按字母排序）</button>
+    <button id="clrAll" onclick="clearList()">清空列表</button>
+  </div>
+  <p style="color:#999;font-size:.78em;margin-top:6px">列表只存在這個瀏覽器裡，關掉再開還在；換手機、換瀏覽器就看不到。</p>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
+const KEY='harvard-cite-list';
 let cites=[];
+try{cites=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(cites))}catch(e){}}
+function syncClr(){$('clr').style.display=$('inp').value?'block':'none'}
+function clearInp(){
+  $('inp').value='';syncClr();
+  $('box').style.display='none';$('msg').innerHTML='';
+  $('inp').focus();
+}
+function clearList(){
+  if(!confirm('確定清空整個列表？清掉就找不回來了。'))return;
+  cites=[];save();drawHist();
+}
 
 function isDOI(s){return /^10\.\d{4,}/.test(s)||/doi\.org\/10\.\d{4,}/.test(s)}
 function getDOI(s){const m=s.match(/(10\.\d{4,}\/[^\s,;)}\]]+)/);return m?m[1].replace(/[.]+$/,''):s}
@@ -289,9 +320,8 @@ function cp(){
 
 function add(){
   cites.push({html:$('cite').innerHTML,text:strip($('cite').innerHTML)});
-  drawHist();
-  $('box').style.display='none';
-  $('inp').value='';$('inp').focus();
+  save();drawHist();
+  clearInp();
 }
 
 function drawHist(){
@@ -300,7 +330,7 @@ function drawHist(){
   $('list').innerHTML=cites.map((c,i)=>
     `<div class="hi"><div class="t">${c.html}</div><div class="a">`+
     `<button class="sm" onclick="richCopy(cites[${i}].html,cites[${i}].text)">複製</button>`+
-    `<button class="sm del" onclick="cites.splice(${i},1);drawHist()">✕</button></div></div>`
+    `<button class="sm del" onclick="cites.splice(${i},1);save();drawHist()">✕</button></div></div>`
   ).join('');
 }
 
@@ -313,6 +343,8 @@ function cpAll(){
     setTimeout(()=>{$('allBtn').textContent='複製全部（按字母排序）'},1200);
   });
 }
+
+drawHist();
 </script>
 </body>
 </html>
