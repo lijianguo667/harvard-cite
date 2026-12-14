@@ -20,7 +20,10 @@ input[type=text]{
   font-size:1em;background:#fff;outline:none;
 }
 input[type=text]:focus{border-color:#6aa84f}
-.inwrap{flex:1;position:relative;display:flex}
+.inwrap{flex:1;min-width:0;position:relative;display:flex}
+.inwrap input{min-width:0;width:100%}
+.row .btn{flex:none;white-space:nowrap}
+@media (max-width:480px){body{padding:16px}}
 .inwrap input{padding-right:40px}
 #clr{
   position:absolute;right:6px;top:50%;transform:translateY(-50%);
